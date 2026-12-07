@@ -1,0 +1,6 @@
+{
+  "name": "Mercato POS",
+  "description": "Multi-store grocery POS system with real-time inventory sync, batch expiration tracking, sales reporting, employee authentication, and custom tax exports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

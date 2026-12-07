@@ -1,0 +1,682 @@
+{
+  "entities": {
+    "Store": {
+      "title": "Store",
+      "description": "A physical grocery store location participating in real-time multi-store inventory synchronization.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique store identifier."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Store display name."
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Short operational store code."
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Street address of the grocery store."
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "IANA timezone identifier."
+        },
+        "defaultTaxRate": {
+          "type": "number",
+          "description": "Default municipal sales tax percentage."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the store is currently operational."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["id", "name", "code", "address", "timezone", "defaultTaxRate", "isActive", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Authenticated grocery store staff profile and role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Employee full name."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Employee verified email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "manager", "cashier"],
+          "description": "Staff RBAC role."
+        },
+        "storeId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Primary assigned store location ID."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "pending", "suspended"],
+          "description": "Account activation status."
+        },
+        "badgeCode": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Employee register badge code."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "role", "storeId", "status", "badgeCode", "createdAt", "updatedAt"]
+    },
+    "EmployeeInvite": {
+      "title": "EmployeeInvite",
+      "description": "Admin-issued pre-authorization invite allowing an employee email to claim a role.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique invite document ID."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Invited employee Google email."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Invited employee name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "manager", "cashier"],
+          "description": "Assigned staff role."
+        },
+        "storeId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Assigned store location ID."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["invited", "claimed"],
+          "description": "Invite redemption state."
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID who issued the invite."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "email", "displayName", "role", "storeId", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Master grocery SKU catalog item.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique product identifier."
+        },
+        "sku": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Internal SKU code."
+        },
+        "barcode": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "UPC/EAN barcode string."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Product display name."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Produce", "Dairy & Eggs", "Bakery", "Meat & Seafood", "Pantry", "Beverages", "Frozen"],
+          "description": "Grocery department category."
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["each", "lb", "kg", "pack", "bottle", "box"],
+          "description": "Unit of measure."
+        },
+        "price": {
+          "type": "number",
+          "description": "Retail unit price."
+        },
+        "costPrice": {
+          "type": "number",
+          "description": "Wholesale unit cost."
+        },
+        "taxCategory": {
+          "type": "string",
+          "enum": ["standard", "tax_exempt", "prepared", "beverage_levy"],
+          "description": "Tax classification bucket."
+        },
+        "reorderLevel": {
+          "type": "number",
+          "description": "Low-stock alert threshold per store."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether SKU is active for sale."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["id", "sku", "barcode", "name", "category", "unit", "price", "costPrice", "taxCategory", "reorderLevel", "isActive", "createdAt", "updatedAt"]
+    },
+    "Batch": {
+      "title": "Batch",
+      "description": "Lot-tracked inventory batch for a product at a specific store with expiration date.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique batch document ID."
+        },
+        "productId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referenced product ID."
+        },
+        "storeId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Store location holding this batch."
+        },
+        "lotNumber": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Supplier lot or batch code."
+        },
+        "qtyInitial": {
+          "type": "number",
+          "description": "Initial received quantity."
+        },
+        "qtyRemaining": {
+          "type": "number",
+          "description": "Current sellable units remaining in batch."
+        },
+        "unitCost": {
+          "type": "number",
+          "description": "Batch cost per unit."
+        },
+        "receivedDate": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "ISO date batch was received (YYYY-MM-DD)."
+        },
+        "expiryDate": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "ISO expiration date (YYYY-MM-DD)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "quarantined", "depleted", "written_off"],
+          "description": "Batch operational status."
+        },
+        "markdownPct": {
+          "type": "number",
+          "description": "Clearance discount percentage (0-90)."
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of staff member who logged the batch."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["id", "productId", "storeId", "lotNumber", "qtyInitial", "qtyRemaining", "unitCost", "receivedDate", "expiryDate", "status", "markdownPct", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TaxRule": {
+      "title": "TaxRule",
+      "description": "Custom tax rule applied during checkout and custom tax calculation exports.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique tax rule ID."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Display name of the tax rule."
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Tax ledger code for export."
+        },
+        "rateType": {
+          "type": "string",
+          "enum": ["percentage", "flat_per_unit"],
+          "description": "Whether tax is percentage of line total or flat fee per unit."
+        },
+        "rate": {
+          "type": "number",
+          "description": "Percentage (e.g. 8.25) or flat dollar fee per unit."
+        },
+        "appliesToTaxCategories": {
+          "type": "array",
+          "description": "Bounded list of product tax categories covered by this rule."
+        },
+        "storeId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Store ID or ALL for chain-wide application."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether rule is active."
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of manager/admin creator."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "name", "code", "rateType", "rate", "appliesToTaxCategories", "storeId", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Completed or voided POS register transaction header.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique sale ID."
+        },
+        "receiptNumber": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Human-readable receipt number."
+        },
+        "storeId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Store location ID."
+        },
+        "storeName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Store name snapshot."
+        },
+        "cashierId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated cashier UID."
+        },
+        "cashierName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Cashier display name."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["card", "cash", "mobile"],
+          "description": "Payment tender type."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "voided"],
+          "description": "Transaction lifecycle status."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Pre-tax subtotal after markdowns."
+        },
+        "discountTotal": {
+          "type": "number",
+          "description": "Total markdown/discount amount."
+        },
+        "taxTotal": {
+          "type": "number",
+          "description": "Total tax collected."
+        },
+        "grandTotal": {
+          "type": "number",
+          "description": "Final amount paid."
+        },
+        "itemCount": {
+          "type": "number",
+          "description": "Total units sold."
+        },
+        "taxBreakdown": {
+          "type": "array",
+          "description": "Bounded breakdown of applied tax rules (max 10)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["id", "receiptNumber", "storeId", "storeName", "cashierId", "cashierName", "paymentMethod", "status", "subtotal", "discountTotal", "taxTotal", "grandTotal", "itemCount", "taxBreakdown", "createdAt", "updatedAt"]
+    },
+    "SaleItem": {
+      "title": "SaleItem",
+      "description": "Line item subcollection document under a sale referencing the deducted batch.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique line item ID."
+        },
+        "saleId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent sale ID."
+        },
+        "productId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Sold product ID."
+        },
+        "productName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Product name at time of sale."
+        },
+        "sku": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Product SKU."
+        },
+        "batchId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Deducted batch document ID."
+        },
+        "lotNumber": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Deducted batch lot number."
+        },
+        "taxCategory": {
+          "type": "string",
+          "enum": ["standard", "tax_exempt", "prepared", "beverage_levy"],
+          "description": "Product tax category for reporting."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Units sold from this batch."
+        },
+        "unitPrice": {
+          "type": "number",
+          "description": "Effective unit price after markdown."
+        },
+        "lineSubtotal": {
+          "type": "number",
+          "description": "Pre-tax line subtotal."
+        },
+        "lineTax": {
+          "type": "number",
+          "description": "Tax calculated for this line."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["id", "saleId", "productId", "productName", "sku", "batchId", "lotNumber", "taxCategory", "quantity", "unitPrice", "lineSubtotal", "lineTax", "createdAt"]
+    },
+    "StockTransfer": {
+      "title": "StockTransfer",
+      "description": "Audit record of multi-store batch inventory transfer.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique transfer ID."
+        },
+        "productId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Transferred product ID."
+        },
+        "productName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Product name."
+        },
+        "fromStoreId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Origin store ID."
+        },
+        "toStoreId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Destination store ID."
+        },
+        "sourceBatchId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Origin batch ID."
+        },
+        "destBatchId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Destination batch ID."
+        },
+        "lotNumber": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Lot number."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Transferred quantity."
+        },
+        "performedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Manager/Admin UID."
+        },
+        "performedByName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Manager/Admin display name."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed"],
+          "description": "Transfer completion state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["id", "productId", "productName", "fromStoreId", "toStoreId", "sourceBatchId", "destBatchId", "lotNumber", "quantity", "performedBy", "performedByName", "status", "createdAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted admin role marker document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID."
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Granting admin UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Multi-store grocery locations."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Employee profiles and RBAC roles keyed by Firebase UID."
+    },
+    "/employeeInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/EmployeeInvite" },
+      "description": "Admin-issued employee pre-authorizations."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted admin privilege markers."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Master grocery SKU catalog."
+    },
+    "/batches/{batchId}": {
+      "schema": { "$ref": "#/entities/Batch" },
+      "description": "Lot-tracked inventory batches with expiration dates per store."
+    },
+    "/taxRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/TaxRule" },
+      "description": "Configurable tax rules for POS checkout and custom export calculations."
+    },
+    "/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "POS transaction headers."
+    },
+    "/sales/{saleId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/SaleItem" },
+      "description": "Itemized sale line items linked to deducted batches."
+    },
+    "/stockTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/StockTransfer" },
+      "description": "Inter-store batch stock transfer audit log."
+    }
+  }
+}

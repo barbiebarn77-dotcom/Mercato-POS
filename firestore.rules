@@ -1,0 +1,506 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // Hardened Global Helpers
+    // =========================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'barbiebarn77@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function employeeDocExists() {
+      return exists(/databases/$(database)/documents/employees/$(request.auth.uid));
+    }
+
+    function employeeDoc() {
+      return get(/databases/$(database)/documents/employees/$(request.auth.uid)).data;
+    }
+
+    function isActiveEmployee() {
+      return isAdmin() || (
+        isSignedIn() &&
+        employeeDocExists() &&
+        employeeDoc().status == 'active'
+      );
+    }
+
+    function isManagerOrAdmin() {
+      return isAdmin() || (
+        isSignedIn() &&
+        employeeDocExists() &&
+        employeeDoc().status == 'active' &&
+        (employeeDoc().role == 'manager' || employeeDoc().role == 'admin')
+      );
+    }
+
+    function emailInviteId() {
+      return 'inv_' + request.auth.token.email.lower().replace('[^a-z0-9_\\-]', '_');
+    }
+
+    // =========================================================
+    // Validation Blueprints
+    // =========================================================
+    function isValidStore(data, storeId) {
+      return data.keys().hasAll(['id', 'name', 'code', 'address', 'timezone', 'defaultTaxRate', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'code', 'address', 'timezone', 'defaultTaxRate', 'isActive', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == storeId && isValidId(data.id) && data.id.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 16
+        && data.address is string && data.address.size() >= 1 && data.address.size() <= 160
+        && data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64
+        && data.defaultTaxRate is number && data.defaultTaxRate >= 0 && data.defaultTaxRate <= 100
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployee(data, employeeId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'storeId', 'status', 'badgeCode', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'role', 'storeId', 'status', 'badgeCode', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == employeeId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.role in ['admin', 'manager', 'cashier']
+        && data.storeId is string && isValidId(data.storeId) && data.storeId.size() <= 64
+        && data.status in ['active', 'pending', 'suspended']
+        && data.badgeCode is string && data.badgeCode.size() >= 1 && data.badgeCode.size() <= 24
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployeeInvite(data, inviteId) {
+      return data.keys().hasAll(['id', 'email', 'displayName', 'role', 'storeId', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'email', 'displayName', 'role', 'storeId', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == inviteId && isValidId(data.id) && data.id.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role in ['admin', 'manager', 'cashier']
+        && data.storeId is string && isValidId(data.storeId) && data.storeId.size() <= 64
+        && data.status in ['invited', 'claimed']
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data, uid) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'grantedBy', 'createdAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.grantedBy is string && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll(['id', 'sku', 'barcode', 'name', 'category', 'unit', 'price', 'costPrice', 'taxCategory', 'reorderLevel', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'sku', 'barcode', 'name', 'category', 'unit', 'price', 'costPrice', 'taxCategory', 'reorderLevel', 'isActive', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == productId && isValidId(data.id) && data.id.size() <= 64
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 32
+        && data.barcode is string && data.barcode.size() >= 1 && data.barcode.size() <= 32
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.category in ['Produce', 'Dairy & Eggs', 'Bakery', 'Meat & Seafood', 'Pantry', 'Beverages', 'Frozen']
+        && data.unit in ['each', 'lb', 'kg', 'pack', 'bottle', 'box']
+        && data.price is number && data.price >= 0 && data.price <= 100000
+        && data.costPrice is number && data.costPrice >= 0 && data.costPrice <= 100000
+        && data.taxCategory in ['standard', 'tax_exempt', 'prepared', 'beverage_levy']
+        && data.reorderLevel is number && data.reorderLevel >= 0 && data.reorderLevel <= 100000
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBatch(data, batchId) {
+      return data.keys().hasAll(['id', 'productId', 'storeId', 'lotNumber', 'qtyInitial', 'qtyRemaining', 'unitCost', 'receivedDate', 'expiryDate', 'status', 'markdownPct', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'productId', 'storeId', 'lotNumber', 'qtyInitial', 'qtyRemaining', 'unitCost', 'receivedDate', 'expiryDate', 'status', 'markdownPct', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == batchId && isValidId(data.id) && data.id.size() <= 64
+        && data.productId is string && isValidId(data.productId) && data.productId.size() <= 64
+        && data.storeId is string && isValidId(data.storeId) && data.storeId.size() <= 64
+        && data.lotNumber is string && data.lotNumber.size() >= 1 && data.lotNumber.size() <= 40
+        && data.qtyInitial is number && data.qtyInitial > 0 && data.qtyInitial <= 1000000
+        && data.qtyRemaining is number && data.qtyRemaining >= 0 && data.qtyRemaining <= 1000000
+        && data.unitCost is number && data.unitCost >= 0 && data.unitCost <= 100000
+        && data.receivedDate is string && data.receivedDate.size() >= 8 && data.receivedDate.size() <= 16
+        && data.expiryDate is string && data.expiryDate.size() >= 8 && data.expiryDate.size() <= 16
+        && data.status in ['active', 'quarantined', 'depleted', 'written_off']
+        && data.markdownPct is number && data.markdownPct >= 0 && data.markdownPct <= 90
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaxRule(data, ruleId) {
+      return data.keys().hasAll(['id', 'name', 'code', 'rateType', 'rate', 'appliesToTaxCategories', 'storeId', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'code', 'rateType', 'rate', 'appliesToTaxCategories', 'storeId', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == ruleId && isValidId(data.id) && data.id.size() <= 64
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 24
+        && data.rateType in ['percentage', 'flat_per_unit']
+        && data.rate is number && data.rate >= 0 && data.rate <= 100
+        && data.appliesToTaxCategories is list
+        && data.appliesToTaxCategories.size() >= 1 && data.appliesToTaxCategories.size() <= 10
+        && data.appliesToTaxCategories[0] is string
+        && data.appliesToTaxCategories.hasOnly(['standard', 'tax_exempt', 'prepared', 'beverage_levy'])
+        && data.storeId is string && isValidId(data.storeId) && data.storeId.size() <= 64
+        && data.isActive is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSale(data, saleId) {
+      return data.keys().hasAll(['id', 'receiptNumber', 'storeId', 'storeName', 'cashierId', 'cashierName', 'paymentMethod', 'status', 'subtotal', 'discountTotal', 'taxTotal', 'grandTotal', 'itemCount', 'taxBreakdown', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'receiptNumber', 'storeId', 'storeName', 'cashierId', 'cashierName', 'paymentMethod', 'status', 'subtotal', 'discountTotal', 'taxTotal', 'grandTotal', 'itemCount', 'taxBreakdown', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == saleId && isValidId(data.id) && data.id.size() <= 64
+        && data.receiptNumber is string && data.receiptNumber.size() >= 1 && data.receiptNumber.size() <= 32
+        && data.storeId is string && isValidId(data.storeId) && data.storeId.size() <= 64
+        && data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 80
+        && data.cashierId is string && isValidId(data.cashierId)
+        && data.cashierName is string && data.cashierName.size() >= 1 && data.cashierName.size() <= 80
+        && data.paymentMethod in ['card', 'cash', 'mobile']
+        && data.status in ['completed', 'voided']
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 1000000
+        && data.discountTotal is number && data.discountTotal >= 0 && data.discountTotal <= 1000000
+        && data.taxTotal is number && data.taxTotal >= 0 && data.taxTotal <= 1000000
+        && data.grandTotal is number && data.grandTotal >= 0 && data.grandTotal <= 1000000
+        && data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 10000
+        && data.taxBreakdown is list && data.taxBreakdown.size() <= 10
+        && (data.taxBreakdown.size() == 0 || data.taxBreakdown[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSaleItem(data, saleId, itemId) {
+      return data.keys().hasAll(['id', 'saleId', 'productId', 'productName', 'sku', 'batchId', 'lotNumber', 'taxCategory', 'quantity', 'unitPrice', 'lineSubtotal', 'lineTax', 'createdAt'])
+        && data.keys().hasOnly(['id', 'saleId', 'productId', 'productName', 'sku', 'batchId', 'lotNumber', 'taxCategory', 'quantity', 'unitPrice', 'lineSubtotal', 'lineTax', 'createdAt'])
+        && data.id is string && data.id == itemId && isValidId(data.id) && data.id.size() <= 64
+        && data.saleId is string && data.saleId == saleId && isValidId(data.saleId)
+        && data.productId is string && isValidId(data.productId) && data.productId.size() <= 64
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 100
+        && data.sku is string && data.sku.size() >= 1 && data.sku.size() <= 32
+        && data.batchId is string && isValidId(data.batchId) && data.batchId.size() <= 64
+        && data.lotNumber is string && data.lotNumber.size() >= 1 && data.lotNumber.size() <= 40
+        && data.taxCategory in ['standard', 'tax_exempt', 'prepared', 'beverage_levy']
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 10000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 100000
+        && data.lineSubtotal is number && data.lineSubtotal >= 0 && data.lineSubtotal <= 1000000
+        && data.lineTax is number && data.lineTax >= 0 && data.lineTax <= 1000000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStockTransfer(data, transferId) {
+      return data.keys().hasAll(['id', 'productId', 'productName', 'fromStoreId', 'toStoreId', 'sourceBatchId', 'destBatchId', 'lotNumber', 'quantity', 'performedBy', 'performedByName', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'productId', 'productName', 'fromStoreId', 'toStoreId', 'sourceBatchId', 'destBatchId', 'lotNumber', 'quantity', 'performedBy', 'performedByName', 'status', 'createdAt'])
+        && data.id is string && data.id == transferId && isValidId(data.id) && data.id.size() <= 64
+        && data.productId is string && isValidId(data.productId) && data.productId.size() <= 64
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 100
+        && data.fromStoreId is string && isValidId(data.fromStoreId) && data.fromStoreId.size() <= 64
+        && data.toStoreId is string && isValidId(data.toStoreId) && data.toStoreId.size() <= 64
+        && data.fromStoreId != data.toStoreId
+        && data.sourceBatchId is string && isValidId(data.sourceBatchId) && data.sourceBatchId.size() <= 64
+        && data.destBatchId is string && isValidId(data.destBatchId) && data.destBatchId.size() <= 64
+        && data.lotNumber is string && data.lotNumber.size() >= 1 && data.lotNumber.size() <= 40
+        && data.quantity is number && data.quantity > 0 && data.quantity <= 100000
+        && data.performedBy is string && isValidId(data.performedBy)
+        && data.performedByName is string && data.performedByName.size() >= 1 && data.performedByName.size() <= 80
+        && data.status in ['completed']
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================
+    // Collection Rules
+    // =========================================================
+
+    // 1. Stores
+    match /stores/{storeId} {
+      allow get: if isValidId(storeId) && isActiveEmployee();
+      allow list: if isActiveEmployee() && resource.data.isActive in [true, false];
+      allow create: if isValidId(storeId)
+        && isAdmin()
+        && isValidStore(incoming(), storeId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(storeId)
+        && isValidStore(incoming(), storeId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isManagerOrAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['defaultTaxRate', 'isActive', 'updatedAt']))
+        );
+      allow delete: if isValidId(storeId) && isAdmin();
+    }
+
+    // 2. Admins Marker
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(uid)
+        && isAdmin()
+        && isValidAdminMarker(incoming(), uid)
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // 3. Employees (PII isolated: only owner or admin can get; only admin can list)
+    match /employees/{employeeId} {
+      allow get: if isValidId(employeeId) && (isOwner(employeeId) || isAdmin());
+      allow list: if isAdmin() && resource.data.role in ['admin', 'manager', 'cashier'];
+
+      allow create: if isValidId(employeeId)
+        && isSignedIn()
+        && isValidEmployee(incoming(), employeeId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(employeeId) &&
+            incoming().email == request.auth.token.email &&
+            exists(/databases/$(database)/documents/employeeInvites/$(emailInviteId())) &&
+            get(/databases/$(database)/documents/employeeInvites/$(emailInviteId())).data.status == 'invited' &&
+            get(/databases/$(database)/documents/employeeInvites/$(emailInviteId())).data.email == request.auth.token.email.lower() &&
+            incoming().role == get(/databases/$(database)/documents/employeeInvites/$(emailInviteId())).data.role &&
+            incoming().storeId == get(/databases/$(database)/documents/employeeInvites/$(emailInviteId())).data.storeId &&
+            incoming().status == 'active' &&
+            getAfter(/databases/$(database)/documents/employeeInvites/$(emailInviteId())).data.status == 'claimed'
+          ) ||
+          (
+            isOwner(employeeId) &&
+            incoming().email == request.auth.token.email &&
+            incoming().role == 'cashier' &&
+            incoming().status == 'pending'
+          )
+        );
+
+      allow update: if isValidId(employeeId)
+        && isSignedIn()
+        && isValidEmployee(incoming(), employeeId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'storeId', 'status', 'badgeCode', 'updatedAt'])) ||
+          (isOwner(employeeId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(employeeId) && isAdmin();
+    }
+
+    // 4. Employee Invites
+    match /employeeInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && (isAdmin() || (isSignedIn() && resource.data.email == request.auth.token.email.lower()));
+      allow list: if (isAdmin() && resource.data.status in ['invited', 'claimed']) || (isSignedIn() && resource.data.email == request.auth.token.email.lower());
+      allow create: if isValidId(inviteId)
+        && isAdmin()
+        && isValidEmployeeInvite(incoming(), inviteId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().status == 'invited'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteId)
+        && isSignedIn()
+        && isValidEmployeeInvite(incoming(), inviteId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status == 'invited' &&
+            existing().email == request.auth.token.email.lower() &&
+            incoming().status == 'claimed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(inviteId) && isAdmin();
+    }
+
+    // 5. Master Products Catalog
+    match /products/{productId} {
+      allow get: if isValidId(productId) && isActiveEmployee();
+      allow list: if isActiveEmployee() && resource.data.isActive in [true, false];
+      allow create: if isValidId(productId)
+        && isManagerOrAdmin()
+        && isValidProduct(incoming(), productId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isManagerOrAdmin()
+        && isValidProduct(incoming(), productId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'unit', 'price', 'costPrice', 'taxCategory', 'reorderLevel', 'isActive', 'updatedAt'])
+        );
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // 6. Batches (Inventory + Expiration Tracking per Store)
+    match /batches/{batchId} {
+      allow get: if isValidId(batchId) && isActiveEmployee();
+      allow list: if isActiveEmployee() && resource.data.status in ['active', 'quarantined', 'depleted', 'written_off'];
+
+      allow create: if isValidId(batchId)
+        && isManagerOrAdmin()
+        && isValidBatch(incoming(), batchId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/products/$(incoming().productId))
+        && exists(/databases/$(database)/documents/stores/$(incoming().storeId));
+
+      allow update: if isValidId(batchId)
+        && isActiveEmployee()
+        && isValidBatch(incoming(), batchId)
+        && incoming().id == existing().id
+        && incoming().productId == existing().productId
+        && incoming().storeId == existing().storeId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status == 'active' &&
+            incoming().qtyRemaining < existing().qtyRemaining &&
+            incoming().qtyRemaining >= 0 &&
+            ((incoming().qtyRemaining > 0 && incoming().status == 'active') || (incoming().qtyRemaining == 0 && incoming().status == 'depleted')) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['qtyRemaining', 'status', 'updatedAt'])
+          ) ||
+          (
+            isManagerOrAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['qtyRemaining', 'status', 'markdownPct', 'expiryDate', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(batchId) && isAdmin();
+    }
+
+    // 7. Tax Rules
+    match /taxRules/{ruleId} {
+      allow get: if isValidId(ruleId) && isActiveEmployee();
+      allow list: if isActiveEmployee() && resource.data.isActive in [true, false];
+      allow create: if isValidId(ruleId)
+        && isManagerOrAdmin()
+        && isValidTaxRule(incoming(), ruleId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ruleId)
+        && isManagerOrAdmin()
+        && isValidTaxRule(incoming(), ruleId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'rateType', 'rate', 'appliesToTaxCategories', 'storeId', 'isActive', 'updatedAt'])
+        );
+      allow delete: if isValidId(ruleId) && isAdmin();
+    }
+
+    // 8. Sales Transactions
+    match /sales/{saleId} {
+      allow get: if isValidId(saleId) && isActiveEmployee();
+      allow list: if isActiveEmployee() && resource.data.status in ['completed', 'voided'];
+
+      allow create: if isValidId(saleId)
+        && isActiveEmployee()
+        && isValidSale(incoming(), saleId)
+        && incoming().cashierId == request.auth.uid
+        && incoming().status == 'completed'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/stores/$(incoming().storeId));
+
+      allow update: if isValidId(saleId)
+        && isManagerOrAdmin()
+        && isValidSale(incoming(), saleId)
+        && incoming().id == existing().id
+        && incoming().storeId == existing().storeId
+        && incoming().cashierId == existing().cashierId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().status == 'completed' &&
+            incoming().status == 'voided' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(saleId) && isAdmin();
+
+      match /items/{itemId} {
+        allow get: if isValidId(saleId) && isValidId(itemId) && isActiveEmployee()
+          && exists(/databases/$(database)/documents/sales/$(saleId));
+        allow list: if isValidId(saleId) && isActiveEmployee()
+          && resource.data.saleId == saleId
+          && exists(/databases/$(database)/documents/sales/$(saleId));
+        allow create: if isValidId(saleId) && isValidId(itemId)
+          && isActiveEmployee()
+          && isValidSaleItem(incoming(), saleId, itemId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/sales/$(saleId))
+          && (
+            getAfter(/databases/$(database)/documents/sales/$(saleId)).data.cashierId == request.auth.uid ||
+            isManagerOrAdmin()
+          );
+        allow update: if false;
+        allow delete: if isValidId(saleId) && isValidId(itemId) && isAdmin();
+      }
+    }
+
+    // 9. Inter-Store Stock Transfers
+    match /stockTransfers/{transferId} {
+      allow get: if isValidId(transferId) && isActiveEmployee();
+      allow list: if isActiveEmployee() && resource.data.status == 'completed';
+      allow create: if isValidId(transferId)
+        && isManagerOrAdmin()
+        && isValidStockTransfer(incoming(), transferId)
+        && incoming().performedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/products/$(incoming().productId))
+        && exists(/databases/$(database)/documents/stores/$(incoming().fromStoreId))
+        && exists(/databases/$(database)/documents/stores/$(incoming().toStoreId));
+      allow update: if false;
+      allow delete: if isValidId(transferId) && isAdmin();
+    }
+  }
+}
